@@ -111,8 +111,8 @@ def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends(), db:
 def read_users_me(current_user: models.User = Depends(auth.get_current_user)):
     return current_user
 
-@app.get("/users/by-username/{username}", response_model=schemas.UserResponse)
-def get_user_by_username(username: str, db: Session = Depends(database.get_db)):
+@app.get("/users/by-username/{username}", response_model=schemas.PublicUserResponse)
+def get_user_by_username(username: str, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.get_current_user)):
     user = db.query(models.User).filter(models.User.username == username).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
@@ -190,16 +190,60 @@ import re
 import httpx
 from fastapi import Query
 
+import ipaddress
+import socket
+from urllib.parse import urljoin, urlparse
+
+MAX_PREVIEW_BYTES = 512 * 1024
+MAX_PREVIEW_REDIRECTS = 3
+
+
+def _is_public_http_url(url: str) -> bool:
+    """Only http(s) URLs whose host resolves exclusively to public IP addresses."""
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return False
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        for info in socket.getaddrinfo(parsed.hostname, port, proto=socket.IPPROTO_TCP):
+            if not ipaddress.ip_address(info[4][0]).is_global:
+                return False
+        return True
+    except (ValueError, socket.gaierror):
+        return False
+
+
+async def _fetch_preview_html(client: "httpx.AsyncClient", url: str, headers: dict):
+    """Follow redirects by hand so every hop is checked, and cap the body size."""
+    for _ in range(MAX_PREVIEW_REDIRECTS + 1):
+        if not _is_public_http_url(url):
+            return None
+        async with client.stream("GET", url, headers=headers, follow_redirects=False) as resp:
+            if resp.status_code in (301, 302, 303, 307, 308):
+                location = resp.headers.get("location")
+                if not location:
+                    return None
+                url = urljoin(url, location)
+                continue
+            if resp.status_code != 200:
+                return None
+            body = b""
+            async for chunk in resp.aiter_bytes():
+                body += chunk
+                if len(body) >= MAX_PREVIEW_BYTES:
+                    break
+            return body.decode(resp.encoding or "utf-8", errors="replace")
+    return None
+
+
 @app.get("/api/link-preview")
-async def link_preview(url: str = Query(...)):
+async def link_preview(url: str = Query(...), current_user: models.User = Depends(auth.get_current_user)):
     try:
         async with httpx.AsyncClient(timeout=3.0) as client:
             headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"}
-            resp = await client.get(url, headers=headers, follow_redirects=True)
-            if resp.status_code != 200:
+            html = await _fetch_preview_html(client, url, headers)
+            if html is None:
                 return {}
-            
-            html = resp.text
             
             # Extract og title/desc/image using flexible regex that handles quotes/newlines
             og_title = re.search(r'<meta\s+[^>]*property=["\']og:title["\']\s+[^>]*content=["\'](.*?)["\']', html, re.I | re.S)
@@ -324,9 +368,14 @@ def update_user_details(
     db.refresh(current_user)
     return current_user
 
-@app.post("/contacts/sync", response_model=List[schemas.UserResponse])
+@app.post("/contacts/sync", response_model=List[schemas.PublicUserResponse])
 def sync_contacts(sync_request: schemas.ContactSyncRequest, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.get_current_user)):
-    users = db.query(models.User).filter(models.User.phone_number.in_(sync_request.contacts)).all()
+    # Users who hide their phone number cannot be discovered by it
+    users = db.query(models.User).filter(
+        models.User.phone_number.in_(sync_request.contacts),
+        models.User.hide_phone_number.is_(False),
+        models.User.id != current_user.id,
+    ).all()
     return users
 
 @app.post("/users/block/{target_username}")
@@ -351,6 +400,21 @@ def unblock_user(target_username: str, db: Session = Depends(database.get_db), c
         db.delete(existing)
         db.commit()
     return {"status": "unblocked"}
+
+def has_accepted_connection(db: Session, user_a: int, user_b: int) -> bool:
+    return db.query(models.ConnectionRequest).filter(
+        models.ConnectionRequest.status == "accepted",
+        ((models.ConnectionRequest.sender_id == user_a) & (models.ConnectionRequest.receiver_id == user_b))
+        | ((models.ConnectionRequest.sender_id == user_b) & (models.ConnectionRequest.receiver_id == user_a)),
+    ).first() is not None
+
+
+def may_message(db: Session, sender_id: int, recipient: models.User) -> bool:
+    """Users with require_message_requests only accept messages from accepted connections."""
+    if not recipient.require_message_requests:
+        return True
+    return has_accepted_connection(db, sender_id, recipient.id)
+
 
 def reply_target_visible(db: Session, user_id: int, reply_to_id):
     """A reply may only quote a message the user could already see: one they
@@ -381,6 +445,8 @@ def create_message(
         ).first()
         if is_blocked:
             raise HTTPException(status_code=403, detail="You are blocked by this user")
+        if not may_message(db, current_user.id, recipient):
+            raise HTTPException(status_code=403, detail="This user only accepts messages from connections")
 
     if message.reply_to_id and not reply_target_visible(db, current_user.id, message.reply_to_id):
         raise HTTPException(status_code=403, detail="You cannot reply to that message")
@@ -406,16 +472,16 @@ def create_message(
     setattr(new_msg, "reply_to_content", reply_to_msg.content if reply_to_msg else None)
     return new_msg
 
-@app.get("/users/online", response_model=List[schemas.UserResponse])
-def get_online_users(db: Session = Depends(database.get_db)):
+@app.get("/users/online", response_model=List[schemas.PublicUserResponse])
+def get_online_users(db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.get_current_user)):
     online_ids = list(manager.active_connections.keys())
     if not online_ids:
         return []
     users = db.query(models.User).filter(models.User.id.in_(online_ids)).all()
     return users
 
-@app.get("/users", response_model=List[schemas.UserResponse])
-def get_all_users(db: Session = Depends(database.get_db)):
+@app.get("/users", response_model=List[schemas.PublicUserResponse])
+def get_all_users(db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.get_current_user)):
     users = db.query(models.User).all()
     return users
 
@@ -691,6 +757,9 @@ async def websocket_endpoint(websocket: WebSocket, token: str, db: Session = Dep
 
                 recipient_user = db.query(models.User).filter(models.User.id == recipient_id).first()
                 if recipient_user:
+                    if not may_message(db, user.id, recipient_user):
+                        # Drop silently, like a block
+                        continue
                     recipient_username = recipient_user.username
             
             # Save to DB

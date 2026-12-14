@@ -103,7 +103,7 @@ const LinkPreview = ({ url }: { url: string }) => {
     let active = true;
     const fetchPreview = async () => {
       try {
-        const res = await fetch(`https://laila-mf-zagel-backend.hf.space/api/link-preview?url=${encodeURIComponent(url)}`);
+        const res = await fetch(`https://laila-mf-zagel-backend.hf.space/api/link-preview?url=${encodeURIComponent(url)}`, { headers: { "Authorization": `Bearer ${localStorage.getItem('token') ?? ''}` } });
         if (res.ok && active) {
           const data = await res.json();
           if (data && (data.title || data.description || data.image)) {
@@ -450,7 +450,7 @@ export default function ChatApp() {
 
   const fetchOnlineUsers = async () => {
     try {
-      const res = await fetch(`${API_URL}/users`);
+      const res = await fetch(`${API_URL}/users`, { headers: { "Authorization": `Bearer ${localStorage.getItem('token') ?? ''}` } });
       if (res.ok) {
         const users = await res.json();
         setOnlineUsers(users.map((u: any) => u.username).filter((u: string) => u !== username));
@@ -841,7 +841,7 @@ export default function ChatApp() {
 
   const getUserId = async (uname: string) => {
     try {
-      const res = await fetch(`${API_URL}/users`);
+      const res = await fetch(`${API_URL}/users`, { headers: { "Authorization": `Bearer ${localStorage.getItem('token') ?? ''}` } });
       if (!res.ok) return null;
       const users = await res.json();
       const cleanTarget = uname.trim().toLowerCase();

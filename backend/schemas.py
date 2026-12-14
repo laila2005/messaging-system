@@ -27,6 +27,16 @@ class UserResponse(BaseModel):
     class Config:
         from_attributes = True
 
+class PublicUserResponse(BaseModel):
+    """What other users may see: no email, phone number or privacy settings."""
+    id: int
+    username: str
+    is_active: bool = True
+    avatar_url: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
 class Token(BaseModel):
     access_token: str
     token_type: str
