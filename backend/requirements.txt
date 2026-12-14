@@ -5,7 +5,7 @@ PyJWT==2.8.0
 passlib[bcrypt]==1.7.4
 python-multipart==0.0.6
 pydantic==2.4.2
-httpx
+httpx<0.28
 python-dotenv
 psycopg2-binary
 bcrypt==3.2.2
