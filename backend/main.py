@@ -352,6 +352,19 @@ def unblock_user(target_username: str, db: Session = Depends(database.get_db), c
         db.commit()
     return {"status": "unblocked"}
 
+def reply_target_visible(db: Session, user_id: int, reply_to_id):
+    """A reply may only quote a message the user could already see: one they
+    sent, one sent to them, or a broadcast. Returns the id, or None if not allowed."""
+    if not reply_to_id:
+        return None
+    target = db.query(models.Message).filter(models.Message.id == reply_to_id).first()
+    if not target:
+        return None
+    if target.sender_id == user_id or target.recipient_id == user_id or target.recipient_id is None:
+        return target.id
+    return None
+
+
 @app.post("/messages", response_model=schemas.MessageResponse)
 def create_message(
     message: schemas.MessageCreate,
@@ -368,6 +381,9 @@ def create_message(
         ).first()
         if is_blocked:
             raise HTTPException(status_code=403, detail="You are blocked by this user")
+
+    if message.reply_to_id and not reply_target_visible(db, current_user.id, message.reply_to_id):
+        raise HTTPException(status_code=403, detail="You cannot reply to that message")
 
     new_msg = models.Message(
         sender_id=current_user.id,
@@ -681,7 +697,7 @@ async def websocket_endpoint(websocket: WebSocket, token: str, db: Session = Dep
             location_lat = message_data.get("location_lat")
             location_lng = message_data.get("location_lng")
             is_disappearing = message_data.get("is_disappearing", False)
-            reply_to_id = message_data.get("reply_to_id")
+            reply_to_id = reply_target_visible(db, user.id, message_data.get("reply_to_id"))
 
             new_msg = models.Message(
                 sender_id=user.id,
