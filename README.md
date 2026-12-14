@@ -15,7 +15,7 @@
 
 ## 📖 Overview
 
-A real-time chat and video-calling platform: private 1-on-1 messaging and WebRTC calls across web, desktop and mobile. This platform completely bridges the gap between web, desktop, and mobile users by leveraging a **Next.js** frontend wrapped in **Electron** and **Capacitor**, backed by a **FastAPI** WebSocket server.
+A real-time chat and video-calling platform: private 1-on-1 messaging and WebRTC calls across web, desktop and mobile. It uses a **Next.js** frontend wrapped in **Electron** and **Capacitor**, backed by a **FastAPI** WebSocket server.
 
 ## ✨ Key Features
 
