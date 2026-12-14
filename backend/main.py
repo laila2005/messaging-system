@@ -26,6 +26,42 @@ app = FastAPI(title="Zagel API")
 # Serve static files for avatars
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 
+# Uploaded files are untrusted: never let a browser sniff or run them as a page
+@app.middleware("http")
+async def harden_uploads(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/uploads/"):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Content-Security-Policy"] = "sandbox; default-src 'none'; img-src 'self'; media-src 'self'"
+    return response
+
+# Only these file types may be uploaded. SVG and HTML are excluded on purpose: they can run scripts.
+AVATAR_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp"}
+ATTACHMENT_EXTENSIONS = AVATAR_EXTENSIONS | {"webm", "mp3", "wav", "ogg", "m4a", "mp4", "pdf", "txt"}
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
+def safe_extension(filename, allowed):
+    ext = (filename or "").rsplit(".", 1)[-1].lower() if "." in (filename or "") else ""
+    if ext not in allowed:
+        raise HTTPException(status_code=400, detail="File type not allowed")
+    return ext
+
+
+def save_upload(file, path):
+    written = 0
+    with open(path, "wb") as buffer:
+        while True:
+            chunk = file.file.read(1024 * 1024)
+            if not chunk:
+                break
+            written += len(chunk)
+            if written > MAX_UPLOAD_BYTES:
+                buffer.close()
+                os.remove(path)
+                raise HTTPException(status_code=413, detail="File too large (max 10 MB)")
+            buffer.write(chunk)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -127,12 +163,11 @@ async def upload_avatar(
     if not file.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="File must be an image")
     
-    file_extension = file.filename.split(".")[-1]
+    file_extension = safe_extension(file.filename, AVATAR_EXTENSIONS)
     file_name = f"avatar_{current_user.id}.{file_extension}"
     file_path = os.path.join(UPLOAD_DIR, file_name)
     
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    save_upload(file, file_path)
         
     current_user.avatar_url = f"/uploads/{file_name}"
     db.commit()
@@ -155,12 +190,11 @@ async def upload_attachment(
 ):
     os.makedirs(UPLOAD_DIR, exist_ok=True)
     import uuid
-    file_extension = file.filename.split(".")[-1]
+    file_extension = safe_extension(file.filename, ATTACHMENT_EXTENSIONS)
     file_name = f"attachment_{uuid.uuid4().hex}.{file_extension}"
     file_path = os.path.join(UPLOAD_DIR, file_name)
     
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    save_upload(file, file_path)
         
     return {"attachment_url": f"/uploads/{file_name}"}
 
