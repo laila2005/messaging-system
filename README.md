@@ -1,28 +1,38 @@
 <div align="center">
   <h1>🕊️ Zagel (زاجل)</h1>
-  <p><strong>Enterprise-Grade Real-Time Messaging & WebRTC Video Conferencing</strong></p>
+  <p><strong>Real-Time Messaging & WebRTC Video Calls</strong></p>
 
-  [![Next.js](https://img.shields.io/badge/Next.js-14-black?logo=next.js)](https://nextjs.org/)
+  [![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](https://nextjs.org/)
   [![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
   [![WebRTC](https://img.shields.io/badge/WebRTC-P2P-333333?logo=webrtc)](https://webrtc.org/)
-  [![Capacitor](https://img.shields.io/badge/Capacitor-Mobile-119EFF?logo=capacitor)](https://capacitorjs.com/)
+  [![Capacitor](https://img.shields.io/badge/Capacitor-Android-119EFF?logo=capacitor)](https://capacitorjs.com/)
   [![Electron](https://img.shields.io/badge/Electron-Desktop-47848F?logo=electron)](https://www.electronjs.org/)
 </div>
 
 <br />
 
+**[▶ Open the live preview](https://zagel-orpin.vercel.app/)** · backend runs on a Hugging Face Space · [Architecture write-up](https://my-portfolio-mm2c.vercel.app/writing/zagel-websocket-architecture)
+
 ## 📖 Overview
 
-A highly scalable, secure, and modern unified communications platform built to handle both global broadcast messaging and private, encrypted 1-on-1 chats. This platform completely bridges the gap between web, desktop, and mobile users by leveraging a powerful **Next.js** frontend wrapper in **Electron** and **Capacitor**, all backed by a high-performance **FastAPI** WebSocket server.
+A real-time chat and video-calling platform: private 1-on-1 messaging and WebRTC calls across web, desktop and mobile. This platform completely bridges the gap between web, desktop, and mobile users by leveraging a **Next.js** frontend wrapped in **Electron** and **Capacitor**, backed by a **FastAPI** WebSocket server.
 
 ## ✨ Key Features
 
-- **Real-Time WebSockets**: Sub-millisecond latency for instant text messaging, typing indicators, and read receipts.
-- **WebRTC Audio & Video**: Fully integrated P2P architecture for zero-latency, high-fidelity video conferencing and voice calls without burdening the server.
-- **Robust Security & Moderation**: JWT-based stateless authentication, real-time message toxicity filtering, and automated data retention policies for enterprise compliance.
-- **Modern UI/UX**: A beautifully crafted "Glassmorphic" interface featuring dynamic animations, dark mode aesthetics, and fully responsive layouts.
-- **Rich Media Sharing**: Built-in support for native voice memos (`MediaRecorder`), drag-and-drop file attachments, and an interactive emoji picker.
-- **Cross-Platform Native**: Run the exact same codebase as a Progressive Web App (PWA), a Windows `.exe` via Electron, or an Android `.apk` via Capacitor.
+- **Real-time messaging over WebSockets:** one account can hold several live sessions; messages are delivered to the recipient's connected sockets, with online presence.
+- **WebRTC audio and video calls:** peer-to-peer media, signalled through the backend, so call media does not pass through the server.
+- **Accounts and contacts:** registration and login with JWT tokens, avatars, connection requests (send / accept / reject), contact sync, and user blocking.
+- **Message tools:** file attachments, voice memos, link previews, and AI smart replies and summaries.
+- **Moderation and retention:** a basic keyword filter on message content (four hard-coded words, a placeholder rather than real toxicity detection) and an admin endpoint that deletes old messages.
+- **One codebase, three targets:** a Next.js web app, a Windows desktop app via Electron, and an Android app via Capacitor.
+
+## ⚠️ What it cannot do (yet)
+
+- **No end-to-end encryption in this repository.** Transport uses HTTPS/WSS and passwords are hashed, but the server can read message text. I have not measured encryption overhead here.
+- **No published latency benchmark.** This repo has no load-test script, so I make no latency claim here.
+- **Moderation is a toy keyword list**, not a trained model.
+- **Test coverage is small:** five backend tests (register, duplicate register, login, current user, AI summarize) run in CI; the frontend and WebSocket paths are untested.
+- The web app is still in development: usable, not feature-complete.
 
 ---
 
@@ -66,6 +76,8 @@ graph TD
 ## 🚀 Quick Start Guide
 
 ### 1. Start the Backend
+Create `backend/.env` from `.env.example` and set `ENCRYPTION_KEY` to a random string of at least 32 characters (the API refuses to start without it).
+
 The backend runs on Python 3.10+ and uses FastAPI.
 ```bash
 cd backend
@@ -74,7 +86,7 @@ python -m uvicorn main:app --reload --port 8000
 ```
 
 ### 2. Start the Frontend Web App
-The frontend is built on Next.js 14 and TailwindCSS.
+The frontend is built on Next.js 16, React 19 and TailwindCSS.
 ```bash
 cd frontend
 npm install

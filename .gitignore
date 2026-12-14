@@ -31,3 +31,4 @@ Thumbs.db
 # Build Output
 frontend/dist/
 frontend/android/app/build/
+archive_v1/certificates/*.key
