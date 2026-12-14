@@ -2,6 +2,7 @@
   <h1>🕊️ Zagel (زاجل)</h1>
   <p><strong>Real-Time Messaging & WebRTC Video Calls</strong></p>
 
+  [![CI](https://github.com/laila2005/messaging-system/actions/workflows/ci.yml/badge.svg)](https://github.com/laila2005/messaging-system/actions/workflows/ci.yml)
   [![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](https://nextjs.org/)
   [![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
   [![WebRTC](https://img.shields.io/badge/WebRTC-P2P-333333?logo=webrtc)](https://webrtc.org/)
