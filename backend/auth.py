@@ -12,7 +12,14 @@ from . import database, models
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # JWT configuration
-SECRET_KEY = os.getenv("ENCRYPTION_KEY", "SecureBusinessChat2024Key!")
+# The signing key must come from the environment: there is deliberately no default,
+# because a key written in the source is a key everyone can read and forge tokens with.
+SECRET_KEY = os.getenv("ENCRYPTION_KEY", "")
+if len(SECRET_KEY) < 32 or SECRET_KEY == "SecureBusinessChat2024Key!":
+    raise RuntimeError(
+        "ENCRYPTION_KEY is missing, too short (min 32 chars) or is the old public default. "
+        "Set a long random value in the hosting environment."
+    )
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7 # 7 days
 
